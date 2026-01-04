@@ -6,186 +6,334 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
 <style>
-body {
+html, body {
   margin: 0;
-  background: #0b6623;
+  padding: 0;
+  background: #0b0b0b;
   color: white;
-  font-family: Arial, sans-serif;
+  font-family: monospace;
   text-align: center;
 }
 
+#hud {
+  background: #222;
+  padding: 6px;
+  font-size: 14px;
+  display: flex;
+  justify-content: space-between;
+}
+
 canvas {
-  background: #1c9c4a;
-  border: 4px solid white;
+  image-rendering: pixelated;
+  background: #1b7c3b;
   display: block;
-  margin: 10px auto;
+  margin: auto;
+}
+
+#menu, #controls {
+  padding: 8px;
 }
 
 button, select {
-  padding: 8px;
-  margin: 5px;
+  font-family: monospace;
   font-size: 14px;
+  padding: 6px;
+  margin: 3px;
 }
 
-#controls {
-  display: flex;
-  justify-content: center;
-  gap: 10px;
-}
+.hidden { display: none; }
 </style>
 </head>
 
 <body>
 
-<h2>⚽ RETRO 26 ⚽</h2>
+<div id="menu">
+  <h2>⚽ RETRO 26 ⚽</h2>
 
-<select id="difficulty">
-  <option value="0.02">Easy</option>
-  <option value="0.04">Normal</option>
-  <option value="0.07">Hard</option>
-</select>
+  Difficulty:
+  <select id="difficulty">
+    <option value="0.02">Easy</option>
+    <option value="0.04" selected>Normal</option>
+    <option value="0.07">Hard</option>
+  </select>
 
-<select id="matchTime">
-  <option value="120">2 Minutes</option>
-  <option value="240">4 Minutes</option>
-  <option value="360">6 Minutes</option>
-</select>
+  Match Length:
+  <select id="matchLength">
+    <option value="120">2 min</option>
+    <option value="240">4 min</option>
+    <option value="360">6 min</option>
+  </select>
 
-<button onclick="startMatch()">Start Match</button>
+  <br>
+  <button onclick="startTournament()">START TOURNAMENT</button>
+  <button onclick="toggleFullscreen()">FULLSCREEN</button>
+</div>
 
-<canvas id="game" width="360" height="520"></canvas>
+<div id="hud" class="hidden">
+  <span id="stage">QF</span>
+  <span id="score">0 - 0</span>
+  <span id="clock">02:00</span>
+</div>
 
-<div id="controls">
-  <button onclick="move(-1,0)">⬅</button>
-  <button onclick="move(1,0)">➡</button>
-  <button onclick="move(0,-1)">⬆</button>
-  <button onclick="move(0,1)">⬇</button>
-  <button onclick="shoot()">SHOOT</button>
+<canvas id="game" width="320" height="480"></canvas>
+
+<div id="controls" class="hidden">
+  <button onclick="move(-1,0)">◀</button>
+  <button onclick="move(1,0)">▶</button>
+  <button onclick="move(0,-1)">▲</button>
+  <button onclick="move(0,1)">▼</button>
   <button onclick="passBall()">PASS</button>
+  <button onclick="shoot()">SHOOT</button>
 </div>
 
 <script>
+/* =======================
+   CANVAS
+======================= */
 const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
 
-let timeLeft = 120;
-let difficulty = 0.04;
-let interval;
-
-const player1 = {x:180,y:400,r:12,score:0};
-const player2 = {x:180,y:120,r:12,score:0};
-const ball = {x:180,y:260,vx:0,vy:0,r:6};
-
-function startMatch(){
-  timeLeft = parseInt(matchTime.value);
-  difficulty = parseFloat(difficultySelect.value);
-  clearInterval(interval);
-  interval = setInterval(()=>timeLeft--,1000);
+/* =======================
+   AUDIO (RETRO)
+======================= */
+const audioCtx = new (window.AudioContext||window.webkitAudioContext)();
+function sound(freq,dur){
+  const o=audioCtx.createOscillator();
+  const g=audioCtx.createGain();
+  o.frequency.value=freq;
+  o.type="square";
+  o.connect(g); g.connect(audioCtx.destination);
+  o.start();
+  g.gain.setValueAtTime(0.15,audioCtx.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.001,audioCtx.currentTime+dur);
+  o.stop(audioCtx.currentTime+dur);
 }
 
-const difficultySelect = document.getElementById("difficulty");
-const matchTime = document.getElementById("matchTime");
+/* =======================
+   GAME STATE
+======================= */
+let stage="QF";
+let timeLeft=120;
+let difficulty=0.04;
+let timer;
 
+const playerTeam=[];
+const aiTeam=[];
+
+function createTeam(y,color){
+  const team=[];
+  for(let i=0;i<11;i++){
+    team.push({
+      x:60+(i%5)*50,
+      y:y+Math.floor(i/5)*18,
+      color
+    });
+  }
+  return team;
+}
+
+const ball={x:160,y:240,vx:0,vy:0};
+
+/* =======================
+   START
+======================= */
+function startTournament(){
+  difficulty=parseFloat(document.getElementById("difficulty").value);
+  timeLeft=parseInt(document.getElementById("matchLength").value);
+  stage="QF";
+  startMatch();
+}
+
+function startMatch(){
+  document.getElementById("menu").classList.add("hidden");
+  document.getElementById("controls").classList.remove("hidden");
+  document.getElementById("hud").classList.remove("hidden");
+
+  playerTeam.length=0;
+  aiTeam.length=0;
+
+  playerTeam.push(...createTeam(320,"#2aa8ff"));
+  aiTeam.push(...createTeam(120,"#ff4040"));
+
+  ball.x=160; ball.y=240; ball.vx=ball.vy=0;
+
+  clearInterval(timer);
+  timer=setInterval(()=>{
+    timeLeft--;
+    if(timeLeft<=0) endMatch();
+    updateClock();
+  },1000);
+}
+
+function updateClock(){
+  document.getElementById("clock").innerText=
+    `${Math.floor(timeLeft/60)}:${String(timeLeft%60).padStart(2,"0")}`;
+}
+
+/* =======================
+   CONTROLS
+======================= */
+let controlIndex=5;
 function move(dx,dy){
-  player1.x += dx*10;
-  player1.y += dy*10;
+  const p=playerTeam[controlIndex];
+  p.x+=dx*6;
+  p.y+=dy*6;
 }
 
 function shoot(){
-  ball.vx = (ball.x - player1.x)*0.3;
-  ball.vy = (ball.y - player1.y)*0.3;
+  const p=playerTeam[controlIndex];
+  ball.vx=(ball.x-p.x)*0.35;
+  ball.vy=(ball.y-p.y)*0.35;
 }
 
 function passBall(){
-  ball.vx = 0;
-  ball.vy = -5;
+  const p=playerTeam[controlIndex];
+  ball.vx=(Math.random()-0.5)*4;
+  ball.vy=-6;
 }
 
-function aiMove(){
-  player2.x += (ball.x-player2.x)*difficulty;
-  player2.y += (ball.y-player2.y)*difficulty;
+/* =======================
+   AI
+======================= */
+function aiLogic(){
+  aiTeam.forEach(p=>{
+    p.x+=(ball.x-p.x)*difficulty;
+    p.y+=(ball.y-p.y)*difficulty;
+  });
 }
 
-function kick(p){
-  let dx = ball.x - p.x;
-  let dy = ball.y - p.y;
-  if(Math.hypot(dx,dy)<18){
-    ball.vx = dx*0.2;
-    ball.vy = dy*0.2;
-  }
+/* =======================
+   COLLISION
+======================= */
+function kick(team){
+  team.forEach(p=>{
+    const dx=ball.x-p.x;
+    const dy=ball.y-p.y;
+    if(Math.hypot(dx,dy)<8){
+      ball.vx=dx*0.2;
+      ball.vy=dy*0.2;
+    }
+  });
 }
 
-function drawPitch(){
-  ctx.strokeStyle="white";
-  ctx.strokeRect(20,20,320,480);
-  ctx.beginPath();
-  ctx.moveTo(20,260);
-  ctx.lineTo(340,260);
-  ctx.stroke();
-}
-
+/* =======================
+   GOALS
+======================= */
+let score=[0,0];
 function goalCheck(){
-  if(ball.y<20){
-    player1.score++;
-    cheer();
-    reset();
+  if(ball.y<18){
+    score[0]++; sound(600,0.4); resetKickoff();
   }
-  if(ball.y>500){
-    player2.score++;
-    cheer();
-    reset();
+  if(ball.y>462){
+    score[1]++; sound(200,0.4); resetKickoff();
+  }
+  document.getElementById("score").innerText=`${score[0]} - ${score[1]}`;
+}
+
+function resetKickoff(){
+  ball.x=160; ball.y=240;
+  ball.vx=ball.vy=0;
+}
+
+/* =======================
+   END MATCH / PENALTIES
+======================= */
+function endMatch(){
+  clearInterval(timer);
+  if(score[0]===score[1]){
+    penaltyShootout();
+  } else {
+    advanceStage();
   }
 }
 
-function cheer(){
-  const audio = new Audio("https://actions.google.com/sounds/v1/crowds/large_crowd_cheer.ogg");
-  audio.play();
+function penaltyShootout(){
+  for(let i=0;i<5;i++){
+    if(Math.random()>0.5) score[0]++;
+    if(Math.random()>0.5) score[1]++;
+  }
+  advanceStage();
 }
 
-function reset(){
-  ball.x=180; ball.y=260; ball.vx=0; ball.vy=0;
+function advanceStage(){
+  if(stage==="QF") stage="SF";
+  else if(stage==="SF") stage="FINAL";
+  else stage="CHAMPION";
+  document.getElementById("stage").innerText=stage;
+  if(stage!=="CHAMPION") startMatch();
 }
 
-function draw(){
-  ctx.clearRect(0,0,360,520);
-  drawPitch();
+/* =======================
+   DRAWING
+======================= */
+function drawField(){
+  ctx.fillStyle="#1b7c3b";
+  ctx.fillRect(0,0,320,480);
 
-  ctx.fillStyle="white";
+  ctx.strokeStyle="#fff";
+  ctx.lineWidth=2;
+  ctx.strokeRect(20,20,280,440);
+
   ctx.beginPath();
-  ctx.arc(ball.x,ball.y,ball.r,0,Math.PI*2);
-  ctx.fill();
+  ctx.moveTo(20,240);
+  ctx.lineTo(300,240);
+  ctx.stroke();
 
-  ctx.fillStyle="blue";
-  ctx.beginPath();
-  ctx.arc(player1.x,player1.y,player1.r,0,Math.PI*2);
-  ctx.fill();
-
-  ctx.fillStyle="red";
-  ctx.beginPath();
-  ctx.arc(player2.x,player2.y,player2.r,0,Math.PI*2);
-  ctx.fill();
-
-  ctx.fillText(`YOU ${player1.score}`,10,15);
-  ctx.fillText(`AI ${player2.score}`,280,15);
-  ctx.fillText(`TIME ${timeLeft}`,150,15);
+  // Crowd
+  for(let i=0;i<320;i+=8){
+    ctx.fillStyle=i%16?"#555":"#777";
+    ctx.fillRect(i,0,8,16);
+    ctx.fillRect(i,464,8,16);
+  }
 }
 
-function update(){
+function drawTeam(team){
+  team.forEach(p=>{
+    ctx.fillStyle=p.color;
+    ctx.fillRect(p.x-3,p.y-3,6,6);
+  });
+}
+
+function drawBall(){
+  ctx.fillStyle="#fff";
+  ctx.fillRect(ball.x-2,ball.y-2,4,4);
+}
+
+/* =======================
+   LOOP
+======================= */
+function loop(){
+  aiLogic();
+
   ball.x+=ball.vx;
   ball.y+=ball.vy;
   ball.vx*=0.98;
   ball.vy*=0.98;
 
-  aiMove();
-  kick(player1);
-  kick(player2);
+  kick(playerTeam);
+  kick(aiTeam);
   goalCheck();
-  draw();
 
-  requestAnimationFrame(update);
+  drawField();
+  drawTeam(playerTeam);
+  drawTeam(aiTeam);
+  drawBall();
+
+  requestAnimationFrame(loop);
 }
 
-update();
+/* =======================
+   FULLSCREEN
+======================= */
+function toggleFullscreen(){
+  if(!document.fullscreenElement){
+    document.documentElement.requestFullscreen();
+  } else {
+    document.exitFullscreen();
+  }
+}
+
+loop();
 </script>
 
 </body>
