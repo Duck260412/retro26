@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Retro 26 – World Cup 2026</title>
+
+<style>
+body {
+  margin: 0;
+  background: #0b6623;
+  color: white;
+  font-family: Arial, sans-serif;
+  text-align: center;
+}
+
+h1, h2 {
+  margin-top: 15px;
+}
+
+#menu {
+  padding: 20px;
+}
+
+button {
+  padding: 12px 18px;
+  font-size: 16px;
+  margin: 8px;
+  border-radius: 8px;
+  border: none;
+  cursor: pointer;
+}
+
+.play {
+  background: gold;
+  color: black;
+}
+
+canvas {
+  background: #1c9c4a;
+  display: block;
+  margin: 10px auto;
+  border: 4px solid white;
+}
+
+.hidden {
+  display: none;
+}
+
+footer {
+  font-size: 12px;
+  margin-top: 20px;
+}
+</style>
+</head>
+
+<body>
+
+<!-- MAIN MENU -->
+<div id="menu">
+  <h1>⚽ RETRO 26 ⚽</h1>
+  <p>2D Soccer Game – World Cup 2026</p>
+
+  <p>
+    Quarter Finals • 8 Teams • Touch Controls • AI Opponent
+  </p>
+
+  <button class="play" onclick="startGame()">PLAY</button>
+  <button onclick="randomizeTeams()">🎲 Random Team</button>
+
+  <p id="teamDisplay"></p>
+</div>
+
+<!-- GAME -->
+<div id="gameScreen" class="hidden">
+  <h2>Quarter Finals</h2>
+  <p>Touch / Drag to move your player</p>
+  <canvas id="game" width="360" height="520"></canvas>
+  <button onclick="backToMenu()">⬅ Menu</button>
+</div>
+
+<footer>© Retro 26</footer>
+
+<script>
+/* ======================
+   TEAMS & PLAYERS
+====================== */
+const teams = {
+  Netherlands: ["Van Dijk","Depay","De Jong","Ake","Dumfries","Gakpo","Simons","Blind","De Ligt","Koopmeiners","Verbruggen"],
+  Argentina: ["Messi","Alvarez","Di Maria","De Paul","Mac Allister","Romero","Otamendi","Molina","Martinez","Tagliafico","Emi Martinez"],
+  Portugal: ["Ronaldo","Bruno","Bernardo","Leao","Cancelo","Dias","Neves","Felix","Dalot","Pepe","Costa"],
+  England: ["Kane","Bellingham","Saka","Foden","Rice","Walker","Stones","Maguire","Shaw","Trippier","Pickford"],
+  Spain: ["Morata","Pedri","Gavi","Rodri","Olmo","Carvajal","Laporte","Torres","Williams","Balde","Simon"],
+  France: ["Mbappe","Griezmann","Dembele","Tchouameni","Rabiot","Hernandez","Kounde","Upamecano","Coman","Giroud","Maignan"],
+  Australia: ["Ryan","Mooy","Irvine","Goodwin","Leckie","Souttar","Degenek","Hrustic","Boyle","Maclaren","Atkinson"],
+  Brazil: ["Neymar","Vinicius","Rodrygo","Paqueta","Casemiro","Marquinhos","Silva","Danilo","Militao","Alisson","Jesus"]
+};
+
+const teamNames = Object.keys(teams);
+let playerTeam = teamNames[Math.floor(Math.random()*8)];
+let aiTeam = teamNames[Math.floor(Math.random()*8)];
+
+/* ======================
+   MENU FUNCTIONS
+====================== */
+function randomizeTeams() {
+  playerTeam = teamNames[Math.floor(Math.random()*8)];
+  do {
+    aiTeam = teamNames[Math.floor(Math.random()*8)];
+  } while (aiTeam === playerTeam);
+
+  document.getElementById("teamDisplay").innerText =
+    "You: " + playerTeam + " vs AI: " + aiTeam;
+}
+
+function startGame() {
+  document.getElementById("menu").classList.add("hidden");
+  document.getElementById("gameScreen").classList.remove("hidden");
+  resetGame();
+}
+
+function backToMenu() {
+  document.getElementById("menu").classList.remove("hidden");
+  document.getElementById("gameScreen").classList.add("hidden");
+}
+
+/* ======================
+   GAME LOGIC
+====================== */
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+let player, ai, ball;
+let tx, ty;
+
+function resetGame() {
+  player = { x: 180, y: 420, r: 12, score: 0 };
+  ai = { x: 180, y: 100, r: 12, score: 0 };
+  ball = { x: 180, y: 260, vx: 0, vy: 0, r: 6 };
+
+  tx = player.x;
+  ty = player.y;
+}
+
+canvas.addEventListener("touchmove", e => {
+  const rect = canvas.getBoundingClientRect();
+  tx = e.touches[0].clientX - rect.left;
+  ty = e.touches[0].clientY - rect.top;
+});
+
+canvas.addEventListener("mousemove", e => {
+  tx = e.offsetX;
+  ty = e.offsetY;
+});
+
+function update() {
+  player.x += (tx - player.x) * 0.1;
+  player.y += (ty - player.y) * 0.1;
+
+  ai.x += (ball.x - ai.x) * 0.03;
+  ai.y += (ball.y - ai.y) * 0.03;
+
+  ball.x += ball.vx;
+  ball.y += ball.vy;
+  ball.vx *= 0.98;
+  ball.vy *= 0.98;
+
+  kick(player);
+  kick(ai);
+
+  if (ball.y < 5) score(player);
+  if (ball.y > canvas.height - 5) score(ai);
+
+  draw();
+  requestAnimationFrame(update);
+}
+
+function kick(p) {
+  const dx = ball.x - p.x;
+  const dy = ball.y - p.y;
+  const d = Math.hypot(dx, dy);
+  if (d < p.r + ball.r + 2) {
+    ball.vx = dx * 0.2;
+    ball.vy = dy * 0.2;
+  }
+}
+
+function score(team) {
+  team.score++;
+  ball.x = 180;
+  ball.y = 260;
+  ball.vx = ball.vy = 0;
+}
+
+function draw() {
+  ctx.clearRect(0,0,360,520);
+
+  ctx.strokeStyle = "white";
+  ctx.beginPath();
+  ctx.moveTo(0,260);
+  ctx.lineTo(360,260);
+  ctx.stroke();
+
+  ctx.fillStyle = "white";
+  ctx.beginPath();
+  ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI*2);
+  ctx.fill();
+
+  ctx.fillStyle = "blue";
+  ctx.beginPath();
+  ctx.arc(player.x, player.y, player.r, 0, Math.PI*2);
+  ctx.fill();
+
+  ctx.fillStyle = "red";
+  ctx.beginPath();
+  ctx.arc(ai.x, ai.y, ai.r, 0, Math.PI*2);
+  ctx.fill();
+
+  ctx.fillStyle = "white";
+  ctx.fillText(playerTeam + ": " + player.score, 10, 20);
+  ctx.fillText(aiTeam + ": " + ai.score, 10, 40);
+}
+
+randomizeTeams();
+update();
+</script>
+
+</body>
+</html>
