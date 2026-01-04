@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>Retro 26 – World Cup 2026</title>
+<title>Retro 26</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 
 <style>
 body {
@@ -13,214 +14,177 @@ body {
   text-align: center;
 }
 
-h1, h2 {
-  margin-top: 15px;
-}
-
-#menu {
-  padding: 20px;
-}
-
-button {
-  padding: 12px 18px;
-  font-size: 16px;
-  margin: 8px;
-  border-radius: 8px;
-  border: none;
-  cursor: pointer;
-}
-
-.play {
-  background: gold;
-  color: black;
-}
-
 canvas {
   background: #1c9c4a;
+  border: 4px solid white;
   display: block;
   margin: 10px auto;
-  border: 4px solid white;
 }
 
-.hidden {
-  display: none;
+button, select {
+  padding: 8px;
+  margin: 5px;
+  font-size: 14px;
 }
 
-footer {
-  font-size: 12px;
-  margin-top: 20px;
+#controls {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
 }
 </style>
 </head>
 
 <body>
 
-<!-- MAIN MENU -->
-<div id="menu">
-  <h1>⚽ RETRO 26 ⚽</h1>
-  <p>2D Soccer Game – World Cup 2026</p>
+<h2>⚽ RETRO 26 ⚽</h2>
 
-  <p>
-    Quarter Finals • 8 Teams • Touch Controls • AI Opponent
-  </p>
+<select id="difficulty">
+  <option value="0.02">Easy</option>
+  <option value="0.04">Normal</option>
+  <option value="0.07">Hard</option>
+</select>
 
-  <button class="play" onclick="startGame()">PLAY</button>
-  <button onclick="randomizeTeams()">🎲 Random Team</button>
+<select id="matchTime">
+  <option value="120">2 Minutes</option>
+  <option value="240">4 Minutes</option>
+  <option value="360">6 Minutes</option>
+</select>
 
-  <p id="teamDisplay"></p>
+<button onclick="startMatch()">Start Match</button>
+
+<canvas id="game" width="360" height="520"></canvas>
+
+<div id="controls">
+  <button onclick="move(-1,0)">⬅</button>
+  <button onclick="move(1,0)">➡</button>
+  <button onclick="move(0,-1)">⬆</button>
+  <button onclick="move(0,1)">⬇</button>
+  <button onclick="shoot()">SHOOT</button>
+  <button onclick="passBall()">PASS</button>
 </div>
-
-<!-- GAME -->
-<div id="gameScreen" class="hidden">
-  <h2>Quarter Finals</h2>
-  <p>Touch / Drag to move your player</p>
-  <canvas id="game" width="360" height="520"></canvas>
-  <button onclick="backToMenu()">⬅ Menu</button>
-</div>
-
-<footer>© Retro 26</footer>
 
 <script>
-/* ======================
-   TEAMS & PLAYERS
-====================== */
-const teams = {
-  Netherlands: ["Van Dijk","Depay","De Jong","Ake","Dumfries","Gakpo","Simons","Blind","De Ligt","Koopmeiners","Verbruggen"],
-  Argentina: ["Messi","Alvarez","Di Maria","De Paul","Mac Allister","Romero","Otamendi","Molina","Martinez","Tagliafico","Emi Martinez"],
-  Portugal: ["Ronaldo","Bruno","Bernardo","Leao","Cancelo","Dias","Neves","Felix","Dalot","Pepe","Costa"],
-  England: ["Kane","Bellingham","Saka","Foden","Rice","Walker","Stones","Maguire","Shaw","Trippier","Pickford"],
-  Spain: ["Morata","Pedri","Gavi","Rodri","Olmo","Carvajal","Laporte","Torres","Williams","Balde","Simon"],
-  France: ["Mbappe","Griezmann","Dembele","Tchouameni","Rabiot","Hernandez","Kounde","Upamecano","Coman","Giroud","Maignan"],
-  Australia: ["Ryan","Mooy","Irvine","Goodwin","Leckie","Souttar","Degenek","Hrustic","Boyle","Maclaren","Atkinson"],
-  Brazil: ["Neymar","Vinicius","Rodrygo","Paqueta","Casemiro","Marquinhos","Silva","Danilo","Militao","Alisson","Jesus"]
-};
-
-const teamNames = Object.keys(teams);
-let playerTeam = teamNames[Math.floor(Math.random()*8)];
-let aiTeam = teamNames[Math.floor(Math.random()*8)];
-
-/* ======================
-   MENU FUNCTIONS
-====================== */
-function randomizeTeams() {
-  playerTeam = teamNames[Math.floor(Math.random()*8)];
-  do {
-    aiTeam = teamNames[Math.floor(Math.random()*8)];
-  } while (aiTeam === playerTeam);
-
-  document.getElementById("teamDisplay").innerText =
-    "You: " + playerTeam + " vs AI: " + aiTeam;
-}
-
-function startGame() {
-  document.getElementById("menu").classList.add("hidden");
-  document.getElementById("gameScreen").classList.remove("hidden");
-  resetGame();
-}
-
-function backToMenu() {
-  document.getElementById("menu").classList.remove("hidden");
-  document.getElementById("gameScreen").classList.add("hidden");
-}
-
-/* ======================
-   GAME LOGIC
-====================== */
 const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
 
-let player, ai, ball;
-let tx, ty;
+let timeLeft = 120;
+let difficulty = 0.04;
+let interval;
 
-function resetGame() {
-  player = { x: 180, y: 420, r: 12, score: 0 };
-  ai = { x: 180, y: 100, r: 12, score: 0 };
-  ball = { x: 180, y: 260, vx: 0, vy: 0, r: 6 };
+const player1 = {x:180,y:400,r:12,score:0};
+const player2 = {x:180,y:120,r:12,score:0};
+const ball = {x:180,y:260,vx:0,vy:0,r:6};
 
-  tx = player.x;
-  ty = player.y;
+function startMatch(){
+  timeLeft = parseInt(matchTime.value);
+  difficulty = parseFloat(difficultySelect.value);
+  clearInterval(interval);
+  interval = setInterval(()=>timeLeft--,1000);
 }
 
-canvas.addEventListener("touchmove", e => {
-  const rect = canvas.getBoundingClientRect();
-  tx = e.touches[0].clientX - rect.left;
-  ty = e.touches[0].clientY - rect.top;
-});
+const difficultySelect = document.getElementById("difficulty");
+const matchTime = document.getElementById("matchTime");
 
-canvas.addEventListener("mousemove", e => {
-  tx = e.offsetX;
-  ty = e.offsetY;
-});
-
-function update() {
-  player.x += (tx - player.x) * 0.1;
-  player.y += (ty - player.y) * 0.1;
-
-  ai.x += (ball.x - ai.x) * 0.03;
-  ai.y += (ball.y - ai.y) * 0.03;
-
-  ball.x += ball.vx;
-  ball.y += ball.vy;
-  ball.vx *= 0.98;
-  ball.vy *= 0.98;
-
-  kick(player);
-  kick(ai);
-
-  if (ball.y < 5) score(player);
-  if (ball.y > canvas.height - 5) score(ai);
-
-  draw();
-  requestAnimationFrame(update);
+function move(dx,dy){
+  player1.x += dx*10;
+  player1.y += dy*10;
 }
 
-function kick(p) {
-  const dx = ball.x - p.x;
-  const dy = ball.y - p.y;
-  const d = Math.hypot(dx, dy);
-  if (d < p.r + ball.r + 2) {
-    ball.vx = dx * 0.2;
-    ball.vy = dy * 0.2;
+function shoot(){
+  ball.vx = (ball.x - player1.x)*0.3;
+  ball.vy = (ball.y - player1.y)*0.3;
+}
+
+function passBall(){
+  ball.vx = 0;
+  ball.vy = -5;
+}
+
+function aiMove(){
+  player2.x += (ball.x-player2.x)*difficulty;
+  player2.y += (ball.y-player2.y)*difficulty;
+}
+
+function kick(p){
+  let dx = ball.x - p.x;
+  let dy = ball.y - p.y;
+  if(Math.hypot(dx,dy)<18){
+    ball.vx = dx*0.2;
+    ball.vy = dy*0.2;
   }
 }
 
-function score(team) {
-  team.score++;
-  ball.x = 180;
-  ball.y = 260;
-  ball.vx = ball.vy = 0;
-}
-
-function draw() {
-  ctx.clearRect(0,0,360,520);
-
-  ctx.strokeStyle = "white";
+function drawPitch(){
+  ctx.strokeStyle="white";
+  ctx.strokeRect(20,20,320,480);
   ctx.beginPath();
-  ctx.moveTo(0,260);
-  ctx.lineTo(360,260);
+  ctx.moveTo(20,260);
+  ctx.lineTo(340,260);
   ctx.stroke();
-
-  ctx.fillStyle = "white";
-  ctx.beginPath();
-  ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI*2);
-  ctx.fill();
-
-  ctx.fillStyle = "blue";
-  ctx.beginPath();
-  ctx.arc(player.x, player.y, player.r, 0, Math.PI*2);
-  ctx.fill();
-
-  ctx.fillStyle = "red";
-  ctx.beginPath();
-  ctx.arc(ai.x, ai.y, ai.r, 0, Math.PI*2);
-  ctx.fill();
-
-  ctx.fillStyle = "white";
-  ctx.fillText(playerTeam + ": " + player.score, 10, 20);
-  ctx.fillText(aiTeam + ": " + ai.score, 10, 40);
 }
 
-randomizeTeams();
+function goalCheck(){
+  if(ball.y<20){
+    player1.score++;
+    cheer();
+    reset();
+  }
+  if(ball.y>500){
+    player2.score++;
+    cheer();
+    reset();
+  }
+}
+
+function cheer(){
+  const audio = new Audio("https://actions.google.com/sounds/v1/crowds/large_crowd_cheer.ogg");
+  audio.play();
+}
+
+function reset(){
+  ball.x=180; ball.y=260; ball.vx=0; ball.vy=0;
+}
+
+function draw(){
+  ctx.clearRect(0,0,360,520);
+  drawPitch();
+
+  ctx.fillStyle="white";
+  ctx.beginPath();
+  ctx.arc(ball.x,ball.y,ball.r,0,Math.PI*2);
+  ctx.fill();
+
+  ctx.fillStyle="blue";
+  ctx.beginPath();
+  ctx.arc(player1.x,player1.y,player1.r,0,Math.PI*2);
+  ctx.fill();
+
+  ctx.fillStyle="red";
+  ctx.beginPath();
+  ctx.arc(player2.x,player2.y,player2.r,0,Math.PI*2);
+  ctx.fill();
+
+  ctx.fillText(`YOU ${player1.score}`,10,15);
+  ctx.fillText(`AI ${player2.score}`,280,15);
+  ctx.fillText(`TIME ${timeLeft}`,150,15);
+}
+
+function update(){
+  ball.x+=ball.vx;
+  ball.y+=ball.vy;
+  ball.vx*=0.98;
+  ball.vy*=0.98;
+
+  aiMove();
+  kick(player1);
+  kick(player2);
+  goalCheck();
+  draw();
+
+  requestAnimationFrame(update);
+}
+
 update();
 </script>
 
